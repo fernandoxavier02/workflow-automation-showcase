@@ -1,0 +1,146 @@
+{
+  "name": "Invoice Intake & Routing (sanitized)",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "invoice-intake",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300],
+      "webhookId": "REDACTED"
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nfor (const item of items) {\n  const amount = Number(item.json.amount || 0);\n  const hasPO = Boolean(item.json.has_po);\n  let classification = 'LOW_VALUE';\n  if (!hasPO) classification = 'EXCEPTION_NO_PO';\n  else if (amount > 10000) classification = 'HIGH_VALUE';\n  else if (amount > 1000) classification = 'STANDARD';\n  item.json.classification = classification;\n}\nreturn items;"
+      },
+      "id": "node-classify",
+      "name": "Classify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "dataPropertyName": "classification",
+        "rules": {
+          "rules": [
+            { "value2": "LOW_VALUE", "output": 0 },
+            { "value2": "STANDARD", "output": 0 },
+            { "value2": "HIGH_VALUE", "output": 1 },
+            { "value2": "EXCEPTION_NO_PO", "output": 2 }
+          ]
+        },
+        "fallbackOutput": 2
+      },
+      "id": "node-switch",
+      "name": "Route by Vendor/Amount",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "<your-erp-endpoint>/api/v1/invoices",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "REDACTED" }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "vendor", "value": "={{ $json.vendor }}" },
+            { "name": "amount", "value": "={{ $json.amount }}" },
+            { "name": "idempotency_key", "value": "={{ $json.vendor }}-{{ $json.invoice_number }}-{{ $json.amount }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-erp",
+      "name": "Post to ERP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [920, 200],
+      "credentials": {
+        "httpHeaderAuth": { "id": "REDACTED", "name": "REDACTED" }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#ap-posted",
+        "text": "=Invoice auto-posted for {{ $json.vendor }} — amount {{ $json.amount }}"
+      },
+      "id": "node-slack",
+      "name": "Notify Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [1160, 200],
+      "credentials": {
+        "slackApi": { "id": "REDACTED", "name": "REDACTED" }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "<your-from-address>",
+        "toEmail": "<approver-address>",
+        "subject": "=Approval required: {{ $json.vendor }} — {{ $json.amount }}",
+        "text": "An invoice above the auto-post threshold needs your approval."
+      },
+      "id": "node-email",
+      "name": "Notify Email (Approval)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [920, 340],
+      "credentials": {
+        "smtp": { "id": "REDACTED", "name": "REDACTED" }
+      }
+    },
+    {
+      "parameters": {
+        "channel": "#ap-exceptions",
+        "text": "=Invoice missing PO — manual review needed for {{ $json.vendor }}"
+      },
+      "id": "node-slack-exc",
+      "name": "Notify Slack (Exception)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [920, 480],
+      "credentials": {
+        "slackApi": { "id": "REDACTED", "name": "REDACTED" }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Classify", "type": "main", "index": 0 }]]
+    },
+    "Classify": {
+      "main": [[{ "node": "Route by Vendor/Amount", "type": "main", "index": 0 }]]
+    },
+    "Route by Vendor/Amount": {
+      "main": [
+        [{ "node": "Post to ERP", "type": "main", "index": 0 }],
+        [{ "node": "Notify Email (Approval)", "type": "main", "index": 0 }],
+        [{ "node": "Notify Slack (Exception)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Post to ERP": {
+      "main": [[{ "node": "Notify Slack", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {},
+  "tags": [],
+  "versionId": "REDACTED",
+  "id": "REDACTED"
+}

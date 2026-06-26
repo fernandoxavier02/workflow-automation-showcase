@@ -1,0 +1,76 @@
+{
+  "name": "Invoice Sync Scenario (sanitized)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "gateway:CustomWebHook",
+      "version": 1,
+      "parameters": {
+        "hook": "REDACTED",
+        "maxResults": 1
+      },
+      "mapper": {},
+      "metadata": {
+        "designer": { "x": 0, "y": 0 },
+        "restore": { "parameters": { "hook": { "label": "invoice-intake (REDACTED)" } } }
+      }
+    },
+    {
+      "id": 2,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "parameters": {
+        "spreadsheetId": "REDACTED",
+        "sheetId": "Invoices",
+        "__IMTCONN__": "REDACTED"
+      },
+      "mapper": {
+        "values": {
+          "0": "{{1.vendor}}",
+          "1": "{{1.amount}}",
+          "2": "{{1.has_po}}"
+        }
+      },
+      "metadata": { "designer": { "x": 300, "y": 0 } }
+    },
+    {
+      "id": 3,
+      "module": "http:ActionSendData",
+      "version": 3,
+      "parameters": {},
+      "mapper": {
+        "url": "<your-erp-endpoint>/api/v1/invoices",
+        "method": "post",
+        "headers": [
+          { "name": "Authorization", "value": "REDACTED" }
+        ],
+        "bodyType": "raw",
+        "contentType": "application/json",
+        "data": "{ \"vendor\": \"{{1.vendor}}\", \"amount\": {{1.amount}} }"
+      },
+      "metadata": { "designer": { "x": 600, "y": 0 } }
+    },
+    {
+      "id": 4,
+      "module": "slack:CreateMessage",
+      "version": 4,
+      "parameters": { "__IMTCONN__": "REDACTED" },
+      "mapper": {
+        "channel": "#ap-posted",
+        "text": "Invoice synced for {{1.vendor}} — amount {{1.amount}}"
+      },
+      "metadata": { "designer": { "x": 900, "y": 0 } }
+    }
+  ],
+  "metadata": {
+    "instant": true,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "sequential": false
+    },
+    "designer": { "orphans": [] }
+  }
+}
